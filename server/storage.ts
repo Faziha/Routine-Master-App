@@ -1,5 +1,6 @@
-import { type User, type InsertUser, type Task, type InsertTask, type Meal, type InsertMeal } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { type User, type InsertUser, type Task, type InsertTask, type Meal, type InsertMeal, users, tasks, meals } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -19,114 +20,69 @@ export interface IStorage {
   deleteMeal(id: string): Promise<boolean>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private tasks: Map<string, Task>;
-  private meals: Map<string, Meal>;
-
-  constructor() {
-    this.users = new Map();
-    this.tasks = new Map();
-    this.meals = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
   }
 
   async getTasks(): Promise<Task[]> {
-    return Array.from(this.tasks.values());
+    return db.select().from(tasks);
   }
 
   async getTask(id: string): Promise<Task | undefined> {
-    return this.tasks.get(id);
+    const [task] = await db.select().from(tasks).where(eq(tasks.id, id));
+    return task;
   }
 
   async createTask(insertTask: InsertTask): Promise<Task> {
-    const id = randomUUID();
-    const task: Task = {
-      id,
-      title: insertTask.title,
-      description: insertTask.description ?? null,
-      time: insertTask.time,
-      category: insertTask.category ?? "general",
-      priority: insertTask.priority ?? "medium",
-      completed: insertTask.completed ?? false,
-    };
-    this.tasks.set(id, task);
+    const [task] = await db.insert(tasks).values(insertTask).returning();
     return task;
   }
 
   async updateTask(id: string, updates: Partial<InsertTask>): Promise<Task | undefined> {
-    const task = this.tasks.get(id);
-    if (!task) return undefined;
-    
-    const updatedTask: Task = {
-      ...task,
-      ...updates,
-    };
-    this.tasks.set(id, updatedTask);
-    return updatedTask;
+    const [task] = await db.update(tasks).set(updates).where(eq(tasks.id, id)).returning();
+    return task;
   }
 
   async deleteTask(id: string): Promise<boolean> {
-    return this.tasks.delete(id);
+    const result = await db.delete(tasks).where(eq(tasks.id, id)).returning();
+    return result.length > 0;
   }
 
   async getMeals(): Promise<Meal[]> {
-    return Array.from(this.meals.values());
+    return db.select().from(meals);
   }
 
   async getMeal(id: string): Promise<Meal | undefined> {
-    return this.meals.get(id);
+    const [meal] = await db.select().from(meals).where(eq(meals.id, id));
+    return meal;
   }
 
   async createMeal(insertMeal: InsertMeal): Promise<Meal> {
-    const id = randomUUID();
-    const meal: Meal = {
-      id,
-      name: insertMeal.name,
-      mealType: insertMeal.mealType,
-      time: insertMeal.time,
-      calories: insertMeal.calories,
-      protein: insertMeal.protein ?? null,
-      carbs: insertMeal.carbs ?? null,
-      fats: insertMeal.fats ?? null,
-      notes: insertMeal.notes ?? null,
-      completed: insertMeal.completed ?? false,
-    };
-    this.meals.set(id, meal);
+    const [meal] = await db.insert(meals).values(insertMeal).returning();
     return meal;
   }
 
   async updateMeal(id: string, updates: Partial<InsertMeal>): Promise<Meal | undefined> {
-    const meal = this.meals.get(id);
-    if (!meal) return undefined;
-    
-    const updatedMeal: Meal = {
-      ...meal,
-      ...updates,
-    };
-    this.meals.set(id, updatedMeal);
-    return updatedMeal;
+    const [meal] = await db.update(meals).set(updates).where(eq(meals.id, id)).returning();
+    return meal;
   }
 
   async deleteMeal(id: string): Promise<boolean> {
-    return this.meals.delete(id);
+    const result = await db.delete(meals).where(eq(meals.id, id)).returning();
+    return result.length > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
